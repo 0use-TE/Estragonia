@@ -26,6 +26,15 @@ public sealed class GodotTopLevelImpl : ITopLevelImpl {
 	private readonly Dictionary<int, PenTracker> _pens = new();
 
 	private IGodotRenderSurface? _surface;
+
+	/// <summary>
+	/// The last fully drawn surface from before a resize, shown until the new surface has been drawn: a new surface
+	/// starts cleared (see <see cref="GodotSkiaGpuRenderSession"/>), so without it the whole UI is blank while resizing.
+	/// </summary>
+	private IGodotRenderSurface? _previousSurface;
+
+	/// <summary>Draws a new surface needs before it replaces <see cref="_previousSurface"/> (the first one only clears it).</summary>
+	private const ulong DrawsBeforeSwap = 2;
 	private WindowTransparencyLevel _transparencyLevel = WindowTransparencyLevel.Transparent;
 	private PixelSize _renderSize;
 	private IInputRoot? _inputRoot;
@@ -105,8 +114,23 @@ public sealed class GodotTopLevelImpl : ITopLevelImpl {
 	/// Godot texture that Avalonia renders into (for the project-side host <c>_Draw</c>).
 	/// A <see cref="Texture2Drd"/> when rendering on the GPU, an <see cref="ImageTexture"/> with the CPU fallback.
 	/// </summary>
-	public Texture2D GetGdTexture()
-		=> GetOrCreateSurface().GdTexture;
+	public Texture2D GetGdTexture() {
+		var surface = GetOrCreateSurface();
+
+		if (_previousSurface is { } previous) {
+			if (surface.DrawCount < DrawsBeforeSwap && !previous.IsDisposed)
+				return previous.GdTexture;
+
+			previous.Dispose();
+			_previousSurface = null;
+		}
+
+		return surface.GdTexture;
+	}
+
+	/// <summary>Whether <see cref="GetGdTexture"/> still returns the frame from before the last resize.</summary>
+	public bool IsShowingPreviousFrame
+		=> _previousSurface is not null;
 
 	/// <summary>How many times the current surface has been drawn (used to detect post-resize redraws).</summary>
 	public ulong SurfaceDrawCount
@@ -128,7 +152,13 @@ public sealed class GodotTopLevelImpl : ITopLevelImpl {
 			_renderSize = renderSize;
 
 			if (_surface is not null) {
-				_surface.Dispose();
+				// Keep the last fully drawn frame on screen until the new surface has one (no blank UI while resizing);
+				// a surface never drawn is just a cleared texture, so it is dropped and the older frame kept.
+				if (_previousSurface is null && _surface.DrawCount >= DrawsBeforeSwap)
+					_previousSurface = _surface;
+				else
+					_surface.Dispose();
+
 				_surface = null;
 			}
 
@@ -475,6 +505,11 @@ public sealed class GodotTopLevelImpl : ITopLevelImpl {
 		if (_surface is not null) {
 			_surface.Dispose();
 			_surface = null;
+		}
+
+		if (_previousSurface is not null) {
+			_previousSurface.Dispose();
+			_previousSurface = null;
 		}
 
 		Closed?.Invoke();

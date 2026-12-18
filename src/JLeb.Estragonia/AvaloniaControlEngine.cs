@@ -26,6 +26,40 @@ public sealed class AvaloniaControlEngine : IDisposable {
 	private GodotTopLevel? _topLevel;
 	private bool _disposed;
 
+	// Resize throttling: while the window is dragged, a new size is applied at most every ResizeRefreshMs, and once more
+	// ResizeSettleMs after the last size change; meanwhile the last drawn frame stays on screen (GodotTopLevelImpl).
+	private bool _resizePending;
+	private ulong _lastResizeEventMs;
+	private ulong _lastResizeAppliedMs;
+
+	private int _resizeRefreshMs = DefaultResizeRefreshMs;
+	private int _resizeSettleMs = DefaultResizeSettleMs;
+
+	/// <summary>Default of <see cref="ResizeRefreshMs"/>.</summary>
+	public const int DefaultResizeRefreshMs = 400;
+
+	/// <summary>Default of <see cref="ResizeSettleMs"/>.</summary>
+	public const int DefaultResizeSettleMs = 150;
+
+	/// <summary>
+	/// While the control is being resized, the shortest time in ms between two layouts at a new size; between them the
+	/// last drawn frame stays on screen. 0 applies every size change at once (the last frame still covers the gap until
+	/// the new one is drawn). Defaults to <see cref="DefaultResizeRefreshMs"/>.
+	/// </summary>
+	public int ResizeRefreshMs {
+		get => _resizeRefreshMs;
+		set => _resizeRefreshMs = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Must be 0 or more.");
+	}
+
+	/// <summary>
+	/// How long in ms the size must stay unchanged before the final layout at it is applied, so the picture is right soon
+	/// after a resize ends. Defaults to <see cref="DefaultResizeSettleMs"/>.
+	/// </summary>
+	public int ResizeSettleMs {
+		get => _resizeSettleMs;
+		set => _resizeSettleMs = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Must be 0 or more.");
+	}
+
 	public AvaloniaControlEngine(GdControl owner)
 		=> _owner = owner ?? throw new ArgumentNullException(nameof(owner));
 
@@ -55,8 +89,7 @@ public sealed class AvaloniaControlEngine : IDisposable {
 				return;
 
 			_renderScaling = value;
-			OnResized();
-			_owner.QueueRedraw();
+			ApplyResize();
 		}
 	}
 
@@ -137,6 +170,16 @@ public sealed class AvaloniaControlEngine : IDisposable {
 	public void Process() {
 		GodotPlatform.TriggerRenderTick();
 
+		if (_resizePending) {
+			var now = Time.GetTicksMsec();
+			if (now - _lastResizeEventMs >= (ulong) ResizeSettleMs || now - _lastResizeAppliedMs >= (ulong) ResizeRefreshMs)
+				ApplyResize();
+		}
+
+		// Until the new surface has a frame, the previous one is drawn; keep redrawing so the swap shows at once.
+		if (_topLevel?.Impl.IsShowingPreviousFrame == true)
+			_owner.QueueRedraw();
+
 		// We might have cleared the texture after resize to prevent corruption on AMD GPU (see GodotSkiaGpuRenderSession),
 		// force a re-render.
 		if (_topLevel?.Impl.SurfaceDrawCount <= 2)
@@ -193,8 +236,28 @@ public sealed class AvaloniaControlEngine : IDisposable {
 		if (_topLevel is null)
 			return;
 
+		var now = Time.GetTicksMsec();
+		_lastResizeEventMs = now;
+
+		if (ResizeRefreshMs <= 0 || now - _lastResizeAppliedMs >= (ulong) ResizeRefreshMs) {
+			ApplyResize();
+			return;
+		}
+
+		// Too soon after the last layout: keep showing the last frame; Process applies the size later.
+		_resizePending = true;
+	}
+
+	private void ApplyResize() {
+		_resizePending = false;
+
+		if (_topLevel is null)
+			return;
+
+		_lastResizeAppliedMs = Time.GetTicksMsec();
 		_topLevel.Impl.SetRenderSize(GetFrameSize(), RenderScaling);
 		RenderAvalonia();
+		_owner.QueueRedraw();
 	}
 
 	private void OnFocusEntered() {
