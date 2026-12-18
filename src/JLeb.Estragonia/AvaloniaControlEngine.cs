@@ -266,17 +266,18 @@ public sealed class AvaloniaControlEngine : IDisposable {
 
 		_topLevel.Focus();
 
+		// Focus that came with a mouse press is the press's to place: the control under the pointer takes it as Avalonia gives
+		// it. Moving it to the first tab stop first made the press that brought the focus back do nothing on the button it hit
+		// (EngineeringStudio B807: a button needed two clicks after a click outside the control).
+		if (GdInput.GetMouseButtonMask() != 0)
+			return;
+
 		if (KeyboardNavigationHandler.GetNext(_topLevel, NavigationDirection.Next) is not { } inputElement)
 			return;
 
-		NavigationMethod navigationMethod;
-
-		if (GdInput.IsActionPressed(GodotBuiltInActions.UIFocusNext) || GdInput.IsActionPressed(GodotBuiltInActions.UIFocusPrev))
-			navigationMethod = NavigationMethod.Tab;
-		else if (GdInput.GetMouseButtonMask() != 0)
-			navigationMethod = NavigationMethod.Pointer;
-		else
-			navigationMethod = NavigationMethod.Unspecified;
+		var navigationMethod = GdInput.IsActionPressed(GodotBuiltInActions.UIFocusNext) || GdInput.IsActionPressed(GodotBuiltInActions.UIFocusPrev)
+			? NavigationMethod.Tab
+			: NavigationMethod.Unspecified;
 
 		inputElement.Focus(navigationMethod);
 	}
