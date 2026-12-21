@@ -31,11 +31,13 @@ internal sealed class GodotSoftwareSurface : IFramebufferPlatformSurface, IGodot
 
 	public bool IsDisposed { get; private set; }
 
+	public bool IsRetired { get; set; }
+
 	public Texture2D GdTexture
 		=> _texture;
 
 	bool IPlatformRenderSurface.IsReady
-		=> !IsDisposed;
+		=> !IsDisposed && !IsRetired;
 
 	public GodotSoftwareSurface(PixelSize size, double renderScaling) {
 		_size = new PixelSize(Math.Max(size.Width, 1), Math.Max(size.Height, 1));
@@ -84,7 +86,7 @@ internal sealed class GodotSoftwareSurface : IFramebufferPlatformSurface, IGodot
 
 		[System.Diagnostics.CodeAnalysis.SuppressMessage("ReSharper", "CompareOfFloatsByEqualityOperator", Justification = "Doesn't affect correctness")]
 		PlatformRenderTargetState IPlatformRenderSurfaceRenderTarget.State
-			=> _surface.IsDisposed || _renderScaling != _surface.RenderScaling
+			=> _surface.IsDisposed || _surface.IsRetired || _renderScaling != _surface.RenderScaling
 				? PlatformRenderTargetState.Corrupted
 				: PlatformRenderTargetState.Ready;
 

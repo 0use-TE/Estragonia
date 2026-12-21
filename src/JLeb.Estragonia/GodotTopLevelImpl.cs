@@ -154,8 +154,12 @@ public sealed class GodotTopLevelImpl : ITopLevelImpl {
 			if (_surface is not null) {
 				// Keep the last fully drawn frame on screen until the new surface has one (no blank UI while resizing);
 				// a surface never drawn is just a cleared texture, so it is dropped and the older frame kept.
-				if (_previousSurface is null && _surface.DrawCount >= DrawsBeforeSwap)
+				if (_previousSurface is null && _surface.DrawCount >= DrawsBeforeSwap) {
+					// Shown only: Avalonia's render target on it must report corrupted, or Avalonia keeps drawing into it and
+					// the new surface is never drawn — the old frame then stayed up for good (B800's fix, found on macOS).
+					_surface.IsRetired = true;
 					_previousSurface = _surface;
+				}
 				else
 					_surface.Dispose();
 

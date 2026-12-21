@@ -16,4 +16,10 @@ internal interface IGodotRenderSurface : IPlatformRenderSurface, IDisposable {
 
 	bool IsDisposed { get; }
 
+	/// <summary>
+	/// Kept only to show its last frame while a new surface (another size) is drawn: Avalonia must not draw into it any more, so it
+	/// is not ready and its render target is corrupted — Avalonia then makes a target on the new surface.
+	/// </summary>
+	bool IsRetired { get; set; }
+
 }

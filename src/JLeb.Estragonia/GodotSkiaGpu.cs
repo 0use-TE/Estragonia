@@ -69,10 +69,10 @@ internal abstract class GodotSkiaGpu : ISkiaGpu {
 		=> EmptyDisposable.Instance;
 
 	bool ISkiaGpu.IsReadyToCreateRenderTarget(IEnumerable<IPlatformRenderSurface> surfaces)
-		=> surfaces.OfType<GodotSkiaSurface>().Any(surface => !surface.IsDisposed);
+		=> surfaces.OfType<GodotSkiaSurface>().Any(surface => !surface.IsDisposed && !surface.IsRetired);
 
 	ISkiaGpuRenderTarget? ISkiaGpu.TryCreateRenderTarget(IEnumerable<IPlatformRenderSurface> surfaces)
-		=> surfaces.OfType<GodotSkiaSurface>().FirstOrDefault(surface => !surface.IsDisposed) is { } surface
+		=> surfaces.OfType<GodotSkiaSurface>().FirstOrDefault(surface => !surface.IsDisposed && !surface.IsRetired) is { } surface
 			? new GodotSkiaRenderTarget(surface, GrContext)
 			: null;
 

@@ -14,7 +14,7 @@ internal sealed class GodotSkiaRenderTarget : ISkiaGpuRenderTarget {
 
 	[SuppressMessage("ReSharper", "CompareOfFloatsByEqualityOperator", Justification = "Doesn't affect correctness")]
 	public PlatformRenderTargetState State
-		=> _surface.IsDisposed || _grContext.IsAbandoned || _renderScaling != _surface.RenderScaling
+		=> _surface.IsDisposed || _surface.IsRetired || _grContext.IsAbandoned || _renderScaling != _surface.RenderScaling
 			? PlatformRenderTargetState.Corrupted
 			: PlatformRenderTargetState.Ready;
 

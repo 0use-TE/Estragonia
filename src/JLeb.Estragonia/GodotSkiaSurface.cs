@@ -26,8 +26,10 @@ internal sealed class GodotSkiaSurface : ISkiaSurface, IGodotRenderSurface {
 
 	public bool IsDisposed { get; private set; }
 
+	public bool IsRetired { get; set; }
+
 	bool IPlatformRenderSurface.IsReady
-		=> !IsDisposed;
+		=> !IsDisposed && !IsRetired;
 
 	SKSurface ISkiaSurface.Surface
 		=> SkSurface;
